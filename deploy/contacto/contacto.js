@@ -100,7 +100,7 @@
       });
     });
 
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const valid = checkedFields.map(setFieldState).every(Boolean);
       if (!valid) {
@@ -111,20 +111,45 @@
       }
 
       const data = new FormData(form);
-      const body = [
-        `Nombre: ${data.get('name')}`,
-        `Email: ${data.get('email')}`,
-        `Teléfono: ${data.get('phone') || 'No indicado'}`,
-        `Tipo de proyecto: ${data.get('projectType')}`,
-        `Ubicación: ${data.get('location')}`,
-        '',
-        'Descripción:',
-        data.get('message')
-      ].join('\n');
       const subject = `Solicitud de presupuesto — ${data.get('projectType')}`;
 
-      if (status) status.textContent = 'Solicitud preparada. Se abrirá tu aplicación de correo para enviarla.';
-      window.location.href = `mailto:info@kerania.es?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      const submitButton = form.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
+      if (status) status.textContent = 'Enviando solicitud…';
+
+      try {
+        const response = await fetch('https://formsubmit.co/ajax/xf@kerania.es', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            _subject: subject,
+            _template: 'box',
+            _captcha: 'false',
+            _replyto: data.get('email'),
+            Nombre: data.get('name'),
+            Email: data.get('email'),
+            'Teléfono': data.get('phone') || 'No indicado',
+            'Tipo de proyecto': data.get('projectType'),
+            'Ubicación': data.get('location'),
+            'Descripción': data.get('message')
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || String(result.success) !== 'true') {
+          throw new Error('FormSubmit no ha confirmado el envío.');
+        }
+
+        form.reset();
+        checkedFields.forEach((field) => field.removeAttribute('aria-invalid'));
+        if (status) status.textContent = 'Solicitud enviada. Te responderemos lo antes posible.';
+      } catch {
+        if (status) status.textContent = 'No se ha podido enviar la solicitud. Inténtalo de nuevo o escríbenos a xf@kerania.es.';
+      } finally {
+        if (submitButton) submitButton.disabled = false;
+      }
     });
   }
 
